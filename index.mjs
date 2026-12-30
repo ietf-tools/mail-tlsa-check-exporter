@@ -114,51 +114,53 @@ async function validateSMTP (ipFamily = 4, expectedHashes) {
           }, () => {
             console.info('-> TLS connected.')
             const cert = clientTls.getPeerCertificate(true)
-            clearTimeout(clientTimer)
-            client.end()
-            performance.mark('smtp_end')
-
-            // -> Validate expiration
-            if (new Date(cert.valid_from) > new Date()) {
+            clientTls.end("QUIT\r\n", () => {
+              clearTimeout(clientTimer)
               client.end()
-              console.warn('Certificate has invalid date range. valid_from is in the future! [ ERROR ]')
-              return resolve({
+              performance.mark('smtp_end')
+
+              // -> Validate expiration
+              if (new Date(cert.valid_from) > new Date()) {
+                client.end()
+                console.warn('Certificate has invalid date range. valid_from is in the future! [ ERROR ]')
+                return resolve({
+                  up: 1,
+                  valid: 0,
+                  expectedDigest: expectedHashes[0],
+                  digest: '',
+                  seconds: performance.measure('smtp', 'smtp_start', 'smtp_end').duration / 1000
+                })
+              } else if (new Date(cert.valid_to) <= new Date()) {
+                client.end()
+                console.warn('Certificate has expired and is no longer valid! [ ERROR ]')
+                return resolve({
+                  up: 1,
+                  valid: 0,
+                  expectedDigest: expectedHashes[0],
+                  digest: '',
+                  seconds: performance.measure('smtp', 'smtp_start', 'smtp_end').duration / 1000
+                })
+              }
+
+              // -> Validate hash digest
+              const certPemEncoded = pemEncode(cert.raw.toString('base64'))
+              const certPubKeyDer = crypto.createPublicKey(certPemEncoded).export({ type: 'spki', format: 'der' })
+              const pubkeyHash = crypto.createHash('sha256').update(certPubKeyDer).digest('hex')
+              let matchingDigest = null
+
+              if (expectedHashes.includes(pubkeyHash)) {
+                matchingDigest = expectedHashes.find(h => h === pubkeyHash)
+                console.info('SMTP TLS Certificate digest matches TLSA record. [ VALID ]')
+              } else {
+                console.info(`SMTP TLS Certificate digest does not match expected TLSA record! Expected "${expectedHashes.join(' or ')}" but received "${pubkeyHash}" [ ERROR ]`)
+              }
+              resolve({
                 up: 1,
-                valid: 0,
-                expectedDigest: expectedHashes[0],
-                digest: '',
+                valid: matchingDigest ? 1 : 0,
+                expectedDigest: matchingDigest || expectedHashes[0],
+                digest: pubkeyHash,
                 seconds: performance.measure('smtp', 'smtp_start', 'smtp_end').duration / 1000
               })
-            } else if (new Date(cert.valid_to) <= new Date()) {
-              client.end()
-              console.warn('Certificate has expired and is no longer valid! [ ERROR ]')
-              return resolve({
-                up: 1,
-                valid: 0,
-                expectedDigest: expectedHashes[0],
-                digest: '',
-                seconds: performance.measure('smtp', 'smtp_start', 'smtp_end').duration / 1000
-              })
-            }
-
-            // -> Validate hash digest
-            const certPemEncoded = pemEncode(cert.raw.toString('base64'))
-            const certPubKeyDer = crypto.createPublicKey(certPemEncoded).export({ type: 'spki', format: 'der' })
-            const pubkeyHash = crypto.createHash('sha256').update(certPubKeyDer).digest('hex')
-            let matchingDigest = null
-
-            if (expectedHashes.includes(pubkeyHash)) {
-              matchingDigest = expectedHashes.find(h => h === pubkeyHash)
-              console.info('SMTP TLS Certificate digest matches TLSA record. [ VALID ]')
-            } else {
-              console.info(`SMTP TLS Certificate digest does not match expected TLSA record! Expected "${expectedHashes.join(' or ')}" but received "${pubkeyHash}" [ ERROR ]`)
-            }
-            resolve({
-              up: 1,
-              valid: matchingDigest ? 1 : 0,
-              expectedDigest: matchingDigest || expectedHashes[0],
-              digest: pubkeyHash,
-              seconds: performance.measure('smtp', 'smtp_start', 'smtp_end').duration / 1000
             })
           })
         }
@@ -245,51 +247,53 @@ async function validateIMAP (ipFamily = 4, expectedHashes) {
           }, () => {
             console.info('-> TLS connected.')
             const cert = clientTls.getPeerCertificate(true)
-            clearTimeout(clientTimer)
-            client.end()
-            performance.mark('imap_end')
-
-            // -> Validate expiration
-            if (new Date(cert.valid_from) > new Date()) {
+            clientTls.end(() => {
+              clearTimeout(clientTimer)
               client.end()
-              console.warn('Certificate has invalid date range. valid_from is in the future! [ ERROR ]')
-              return resolve({
+              performance.mark('imap_end')
+
+              // -> Validate expiration
+              if (new Date(cert.valid_from) > new Date()) {
+                client.end()
+                console.warn('Certificate has invalid date range. valid_from is in the future! [ ERROR ]')
+                return resolve({
+                  up: 1,
+                  valid: 0,
+                  expectedDigest: expectedHashes[0],
+                  digest: '',
+                  seconds: performance.measure('imap', 'imap_start', 'imap_end').duration / 1000
+                })
+              } else if (new Date(cert.valid_to) <= new Date()) {
+                client.end()
+                console.warn('Certificate has expired and is no longer valid! [ ERROR ]')
+                return resolve({
+                  up: 1,
+                  valid: 0,
+                  expectedDigest: expectedHashes[0],
+                  digest: '',
+                  seconds: performance.measure('imap', 'imap_start', 'imap_end').duration / 1000
+                })
+              }
+
+              // -> Validate hash digest
+              const certPemEncoded = pemEncode(cert.raw.toString('base64'))
+              const certPubKeyDer = crypto.createPublicKey(certPemEncoded).export({ type: 'spki', format: 'der' })
+              const pubkeyHash = crypto.createHash('sha256').update(certPubKeyDer).digest('hex')
+              let matchingDigest = null
+
+              if (expectedHashes.includes(pubkeyHash)) {
+                matchingDigest = expectedHashes.find(h => h === pubkeyHash)
+                console.info('IMAP TLS Certificate digest matches TLSA record. [ VALID ]')
+              } else {
+                console.info(`IMAP TLS Certificate digest does not match expected TLSA record! Expected "${expectedHashes.join(' or ')}" but received "${pubkeyHash}" [ ERROR ]`)
+              }
+              resolve({
                 up: 1,
-                valid: 0,
-                expectedDigest: expectedHashes[0],
-                digest: '',
+                valid: matchingDigest ? 1 : 0,
+                expectedDigest: matchingDigest || expectedHashes[0],
+                digest: pubkeyHash,
                 seconds: performance.measure('imap', 'imap_start', 'imap_end').duration / 1000
               })
-            } else if (new Date(cert.valid_to) <= new Date()) {
-              client.end()
-              console.warn('Certificate has expired and is no longer valid! [ ERROR ]')
-              return resolve({
-                up: 1,
-                valid: 0,
-                expectedDigest: expectedHashes[0],
-                digest: '',
-                seconds: performance.measure('imap', 'imap_start', 'imap_end').duration / 1000
-              })
-            }
-
-            // -> Validate hash digest
-            const certPemEncoded = pemEncode(cert.raw.toString('base64'))
-            const certPubKeyDer = crypto.createPublicKey(certPemEncoded).export({ type: 'spki', format: 'der' })
-            const pubkeyHash = crypto.createHash('sha256').update(certPubKeyDer).digest('hex')
-            let matchingDigest = null
-
-            if (expectedHashes.includes(pubkeyHash)) {
-              matchingDigest = expectedHashes.find(h => h === pubkeyHash)
-              console.info('IMAP TLS Certificate digest matches TLSA record. [ VALID ]')
-            } else {
-              console.info(`IMAP TLS Certificate digest does not match expected TLSA record! Expected "${expectedHashes.join(' or ')}" but received "${pubkeyHash}" [ ERROR ]`)
-            }
-            resolve({
-              up: 1,
-              valid: matchingDigest ? 1 : 0,
-              expectedDigest: matchingDigest || expectedHashes[0],
-              digest: pubkeyHash,
-              seconds: performance.measure('imap', 'imap_start', 'imap_end').duration / 1000
             })
           })
         }
